@@ -24,7 +24,7 @@ h1,.hand{font-family:'Aref Ruqaa',serif;transform:rotate(-4deg)}.hand{font-size:
 // ===== PUT YOUR FIREBASE VALUES HERE =====
 const PROJECT='dallin-2027', APIKEY='AIzaSyBnZgG-SsfyOoiOWXwaYjSRgcyWz7EehKA';
 // =========================================
-const OPEN=Date.parse('2027-01-01T00:00:01+02:00'), demo=!PROJECT, $=i=>document.getElementById(i);
+const OPEN=Date.parse('2027-01-01T00:00:01+02:00'), CLOSE=OPEN-1000, demo=!PROJECT, $=i=>document.getElementById(i);
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
 const un=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const EC={name:'ECDH',namedCurve:'P-256'}, enc=new TextEncoder();
@@ -209,7 +209,7 @@ function scene(ms){
 function loop(ms){scene(ms);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 function tick(){
-  let s=Math.max(0,Math.ceil((OPEN-Date.now())/1000));
+  let s=Math.max(0,Math.ceil((CLOSE-Date.now())/1000));
   $('clock').textContent=s?`${s/86400|0}d ${(s/3600|0)%24}h ${(s/60|0)%60}m ${s%60}s`:'سنة أحلى من اللي قبلها 🎆';
 }
   
@@ -249,6 +249,91 @@ async function refreshWishCount(){
   }
 }
 
+const calendarSite = 'https://hmedlej115-design.github.io/dallin-2027/';
+const calendarTitle = 'ضالين ب ٢٠٢٧';
+const calendarNote = 'صار وقت تفتح أمنياتك! افتح رابط ضيعتك الخاص اللي احتفظت فيه. وما تشاركو مع حدا.';
+function calendarFold(line){
+  const chunks = [];
+  let part = '', length = 0;
+  for(const ch of line){
+    const size = enc.encode(ch).length;
+    if(length + size > 75){
+      chunks.push(part);
+      part = ' '; length = 1;
+    }
+    part += ch;
+    length += size;
+  }
+  chunks.push(part);
+  return chunks.join('\r\n');
+}
+function reminderCalendarText(){
+  const stamp = new Date().toISOString()
+    .replace(/[-:]/g,'')
+    .replace(/\.\d{3}Z$/,'Z');
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Dallin 2027//Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    'UID:dallin-2027@hmedlej115-design.github.io',
+    'DTSTAMP:' + stamp,
+    'DTSTART:20261231T220000Z',
+    'DTEND:20261231T221500Z',
+    'SUMMARY:' + calendarTitle,
+    'DESCRIPTION:' + calendarNote,
+    'URL:' + calendarSite,
+    'BEGIN:VALARM',
+    'TRIGGER;VALUE=DATE-TIME:20261231T220000Z',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:صار وقت تفتح أمنياتك!',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].map(calendarFold).join('\r\n') + '\r\n';
+}
+function downloadReminder(){
+  const file = new Blob([reminderCalendarText()], {
+    type:'text/calendar;charset=utf-8'
+  });
+  const u = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = 'Dallin-2027.ics';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),60000);
+  $('msg').textContent='افتح ملف التقويم واحفظ الموعد وتأكّد إنّو التنبيه مفعّل.';
+}
+function googleReminder(){
+  const link = new URL('https://calendar.google.com/calendar/render');
+  link.searchParams.set('action','TEMPLATE');
+  link.searchParams.set('text',calendarTitle);
+  link.searchParams.set('dates','20261231T220000Z/20261231T221500Z');
+  link.searchParams.set('ctz','Asia/Beirut');
+  link.searchParams.set('details',calendarNote + '\n' + calendarSite);
+  const a = document.createElement('a');
+  a.href = link.href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  $('msg').textContent='احفظ الموعد على تقويمك وفعّل التنبيه عند وقت الحدث.';
+}
+function reminderOptions(){
+  if($('reminderOptions')) return;
+  const panel = el('div','');
+  panel.id = 'reminderOptions';
+  el('p','اختار تقويمك واحفظ الموعد. تأكّد إنّو التنبيه مفعّل.',panel);
+  const apple = el('button','Apple Calendar (.ics)',panel);
+  apple.onclick = downloadReminder;
+  const google = el('button','Google Calendar',panel);
+  google.onclick = googleReminder;
+}
+
 function render(){
   h = new URLSearchParams(location.hash.slice(1));
   name = h.get('n') || '';
@@ -262,17 +347,35 @@ function render(){
                const counter = el('p','عم نحسب الأمنيات…');
 counter.id = 'wishCount';
 refreshWishCount();
-    el('p','خبّي رابطك الخاص، وما تنشرو 🤫');
+    el('p','خبّي رابطك الخاص بمكان آمن وما تشاركو مع حدا، لأنّك رح تحتاجو لتفتح أمنياتك بالـ٢٠٢٧ 🔐');
     button('رابط للرفقات',()=>copy(url({to,n:name})));button('صورة الستوري',story);button('رابطي الخاص',()=>copy(location.href));
+    if(Date.now()<CLOSE)button('🔔 ذكّرني بالـ٢٠٢٧',reminderOptions);
     if(Date.now()>=OPEN)button('افتح أمنياتي',reveal);else el('p','منفتحن سوا بأول ثانية بالـ٢٠٢٧')}
   else{$('title').textContent='تمنّى لـ'+name;
-    if(Date.now()<OPEN){const f=el('input','');f.placeholder='اسمك الحقيقي (سرّ لحد الـ٢٠٢٧)';f.maxLength=30;const m=el('textarea','');m.placeholder='من قلبك…';m.rows=4;m.maxLength=500;
+    if(Date.now()<CLOSE){const f=el('input','');f.placeholder='اسمك الحقيقي (سرّ لحد الـ٢٠٢٧)';f.maxLength=30;const m=el('textarea','');m.placeholder='من قلبك…';m.rows=4;m.maxLength=500;
       button('خبّي أمنيتي',async()=>{if((f.value.match(/\p{L}/gu)||[]).length<2||!m.value.trim()){$('msg').textContent='اكتب اسمك وأمنيتك';return}
         await seal(f.value.trim(),m.value.trim());m.value='';lit++;$('msg').textContent='وصلت… منقراها بالـ٢٠٢٧ 🤍'})}
     else el('p','This village no longer takes wishes.');
     button('بدي ضيعة إلي',()=>location.href=location.href.split('#')[0])}
   if(demo)el('p','Test mode: wishes stay on this device only. Add Firebase before sharing.');
 }
-onhashchange=render;render();setInterval(tick,1000);
-  setInterval(refreshWishCount,30000);
+function currentPhase(){
+  const now = Date.now();
+  return now >= OPEN ? 2 : now >= CLOSE ? 1 : 0;
+}
+let clockPhase = currentPhase();
+function refreshClock(){
+  const phase = currentPhase();
+  if(phase !== clockPhase){
+    clockPhase = phase;
+    render();
+  } else tick();
+}
+onhashchange=()=>{clockPhase=currentPhase();render()};
+render();
+setInterval(refreshClock,1000);
+setInterval(refreshWishCount,30000);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden){refreshClock();refreshWishCount()}
+});
 </script></body></html>
